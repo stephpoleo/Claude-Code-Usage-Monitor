@@ -46,5 +46,9 @@ pub(super) const STRINGS: Strings = Strings {
     antigravity_token_expired_body: "Antigravity를 열고 다시 로그인하세요. 그런 다음 이 앱을 새로 고치거나 다시 시작하세요.",
     codex_window_title: "Codex 사용량 모니터",
     antigravity_window_title: "Antigravity 사용량 모니터",
+    alerts: "사용량 알림",
+    alert_off: "끄기",
+    alert_title: "Claude 사용량 알림",
+    alert_body: "Claude Code 사용량이 5시간 한도의 {percent}%에 도달했습니다.",
     second_suffix: "초",
 };

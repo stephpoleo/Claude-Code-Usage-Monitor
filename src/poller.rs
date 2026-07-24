@@ -256,35 +256,15 @@ fn poll_claude_code() -> Result<UsageData, PollError> {
 }
 
 fn poll_codex() -> Result<UsageData, PollError> {
-    let creds = match read_codex_credentials() {
-        Some(creds) => creds,
-        None => {
-            diagnose::log("Codex usage poll failed: no Codex credentials found");
-            return Err(PollError::NoCredentials);
-        }
-    };
-
-    match fetch_codex_usage(&creds.access_token, creds.account_id.as_deref()) {
-        Ok(data) => Ok(data),
-        Err(PollError::AuthRequired) => {
-            cli_refresh_codex_token();
-            let refreshed = read_codex_credentials().ok_or(PollError::TokenExpired)?;
-            fetch_codex_usage(&refreshed.access_token, refreshed.account_id.as_deref())
-        }
-        Err(error) => Err(error),
-    }
+    // SECURITY: Codex integration disabled - removes connection to chatgpt.com (OpenAI)
+    // This fork only connects to api.anthropic.com
+    Err(PollError::NoCredentials)
 }
 
 fn poll_antigravity() -> Result<UsageData, PollError> {
-    let creds = match read_antigravity_credentials() {
-        Some(creds) => creds,
-        None => {
-            diagnose::log("Antigravity usage poll failed: no Antigravity credentials found");
-            return Err(PollError::NoCredentials);
-        }
-    };
-
-    fetch_antigravity_usage(&creds.access_token)
+    // SECURITY: Antigravity integration disabled - removes connection to googleapis.com (Google)
+    // This fork only connects to api.anthropic.com
+    Err(PollError::NoCredentials)
 }
 
 fn refresh_or_fallback(mut creds: Credentials) -> Result<Credentials, PollError> {
@@ -1458,7 +1438,7 @@ fn is_token_expired(expires_at: Option<i64>) -> bool {
 }
 
 /// Parse an ISO 8601 timestamp string into a SystemTime.
-fn parse_iso8601(s: Option<&str>) -> Option<SystemTime> {
+pub(crate) fn parse_iso8601(s: Option<&str>) -> Option<SystemTime> {
     let s = s?;
     // Strip timezone offset to get "YYYY-MM-DDTHH:MM:SS" or with fractional seconds
     // The API returns formats like "2026-03-05T08:00:00.321598+00:00"

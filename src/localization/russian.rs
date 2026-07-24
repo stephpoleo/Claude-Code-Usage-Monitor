@@ -47,4 +47,8 @@ pub(super) const STRINGS: Strings = Strings {
     antigravity_token_expired_body: "Откройте Antigravity и войдите снова. После этого обновите или перезапустите приложение.",
     codex_window_title: "Монитор использования Codex",
     antigravity_window_title: "Монитор использования Antigravity",
+    alerts: "Оповещения об использовании",
+    alert_off: "Выкл.",
+    alert_title: "Оповещение об использовании Claude",
+    alert_body: "Использование Claude Code достигло {percent}% вашего 5-часового лимита.",
 };

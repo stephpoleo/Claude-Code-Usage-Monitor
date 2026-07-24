@@ -77,79 +77,19 @@ pub fn current_install_channel() -> InstallChannel {
 }
 
 pub fn check_for_updates() -> Result<UpdateCheckResult, String> {
-    match fetch_latest_release()? {
-        Some(release) => Ok(UpdateCheckResult::Available(release)),
-        None => Ok(UpdateCheckResult::UpToDate),
-    }
+    // SECURITY: Auto-updater disabled - downloads from GitHub without signature verification
+    // To update, manually download and verify releases from the repository
+    Ok(UpdateCheckResult::UpToDate)
 }
 
 pub fn begin_winget_update() -> Result<(), String> {
-    let current_exe =
-        std::env::current_exe().map_err(|e| format!("Unable to locate current executable: {e}"))?;
-    let current_dir = current_exe
-        .parent()
-        .ok_or_else(|| "Unable to determine the app directory for restart.".to_string())?;
-    let command = winget_upgrade_command(
-        std::process::id(),
-        &current_exe.to_string_lossy(),
-        &current_dir.to_string_lossy(),
-    );
-
-    Command::new("powershell.exe")
-        .arg("-NoLogo")
-        .arg("-Command")
-        .arg(&command)
-        .creation_flags(CREATE_NEW_CONSOLE)
-        .spawn()
-        .map_err(|e| format!("Unable to launch WinGet update command: {e}"))?;
-
-    Ok(())
+    // SECURITY: Auto-updater disabled
+    Err("Auto-update is disabled for security. Please update manually.".to_string())
 }
 
-pub fn begin_self_update(release: &ReleaseDescriptor) -> Result<(), String> {
-    let current_exe =
-        std::env::current_exe().map_err(|e| format!("Unable to locate current executable: {e}"))?;
-    ensure_target_location_writable(&current_exe)?;
-
-    let stage_dir = updates_dir()?;
-    std::fs::create_dir_all(&stage_dir)
-        .map_err(|e| format!("Unable to create updater working directory: {e}"))?;
-
-    let helper_path = stage_dir.join(HELPER_EXE_NAME);
-    let download_path = stage_dir.join(DOWNLOAD_EXE_NAME);
-    let partial_download_path = stage_dir.join(format!("{DOWNLOAD_EXE_NAME}.part"));
-
-    if helper_path.exists() {
-        let _ = std::fs::remove_file(&helper_path);
-    }
-    if download_path.exists() {
-        let _ = std::fs::remove_file(&download_path);
-    }
-    if partial_download_path.exists() {
-        let _ = std::fs::remove_file(&partial_download_path);
-    }
-
-    download_release_asset(&release.asset_url, &partial_download_path, &download_path)?;
-    std::fs::copy(&current_exe, &helper_path)
-        .map_err(|e| format!("Unable to prepare updater helper: {e}"))?;
-
-    let pid = std::process::id().to_string();
-    let target = current_exe.to_string_lossy().to_string();
-    let source = download_path.to_string_lossy().to_string();
-
-    Command::new(&helper_path)
-        .arg("--apply-update")
-        .arg(target)
-        .arg(source)
-        .arg(pid)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Unable to launch updater helper: {e}"))?;
-
-    Ok(())
+pub fn begin_self_update(_release: &ReleaseDescriptor) -> Result<(), String> {
+    // SECURITY: Auto-updater disabled - downloads binaries without signature verification
+    Err("Auto-update is disabled for security. Please update manually.".to_string())
 }
 
 fn apply_update(target: PathBuf, source: PathBuf, pid: u32) -> Result<(), String> {

@@ -46,5 +46,9 @@ pub(super) const STRINGS: Strings = Strings {
     antigravity_token_expired_body: "Offnen Sie Antigravity und melden Sie sich erneut an. Aktualisieren oder starten Sie diese App anschliessend neu.",
     codex_window_title: "Codex-Nutzungsmonitor",
     antigravity_window_title: "Antigravity-Nutzungsmonitor",
+    alerts: "Nutzungswarnungen",
+    alert_off: "Aus",
+    alert_title: "Claude-Nutzungswarnung",
+    alert_body: "Die Claude-Code-Nutzung hat {percent}% Ihres 5-Stunden-Limits erreicht.",
     second_suffix: "s",
 };

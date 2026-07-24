@@ -181,6 +181,10 @@ pub struct Strings {
     pub antigravity_token_expired_body: &'static str,
     pub codex_window_title: &'static str,
     pub antigravity_window_title: &'static str,
+    pub alerts: &'static str,
+    pub alert_off: &'static str,
+    pub alert_title: &'static str,
+    pub alert_body: &'static str,
 }
 
 pub fn resolve_language(language_override: Option<LanguageId>) -> LanguageId {

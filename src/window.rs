@@ -83,6 +83,13 @@ struct AppState {
     update_status: UpdateStatus,
     last_update_check_unix: Option<u64>,
 
+    /// Claude 5h-usage percentage at or above which a balloon alert fires.
+    /// 0.0 disables alerts.
+    alert_threshold: f64,
+    /// True once we've alerted for the current window; re-armed when usage
+    /// drops back below the threshold (e.g. after a window reset).
+    alert_fired: bool,
+
     taskbar_index: usize,
     tray_offset: i32,
     dragging: bool,
@@ -131,6 +138,25 @@ const IDM_LANG_PORTUGUESE_BRAZIL: u16 = 50;
 const IDM_MODEL_CLAUDE_CODE: u16 = 60;
 const IDM_MODEL_CODEX: u16 = 61;
 const IDM_MODEL_ANTIGRAVITY: u16 = 62;
+
+// Menu item IDs for usage alert thresholds
+const IDM_ALERT_OFF: u16 = 80;
+const IDM_ALERT_50: u16 = 81;
+const IDM_ALERT_80: u16 = 82;
+const IDM_ALERT_90: u16 = 83;
+const IDM_ALERT_95: u16 = 84;
+
+// Menu item ID for the statistics dashboard
+const IDM_SHOW_PANEL: u16 = 90;
+
+/// Selectable alert-threshold percentages shown in the menu (0.0 = disabled).
+const ALERT_THRESHOLDS: [(u16, f64); 5] = [
+    (IDM_ALERT_OFF, 0.0),
+    (IDM_ALERT_50, 50.0),
+    (IDM_ALERT_80, 80.0),
+    (IDM_ALERT_90, 90.0),
+    (IDM_ALERT_95, 95.0),
+];
 
 const WM_DPICHANGED_MSG: u32 = 0x02E0;
 const WM_APP_UPDATE_CHECK_COMPLETE: u32 = WM_APP + 2;
@@ -316,6 +342,8 @@ struct SettingsFile {
     show_codex: bool,
     #[serde(default = "default_show_antigravity")]
     show_antigravity: bool,
+    #[serde(default = "default_alert_threshold")]
+    alert_threshold: f64,
 }
 
 impl Default for SettingsFile {
@@ -330,12 +358,17 @@ impl Default for SettingsFile {
             show_claude_code: true,
             show_codex: false,
             show_antigravity: false,
+            alert_threshold: default_alert_threshold(),
         }
     }
 }
 
 fn default_poll_interval() -> u32 {
     POLL_15_MIN
+}
+
+fn default_alert_threshold() -> f64 {
+    80.0
 }
 
 fn default_widget_visible() -> bool {
@@ -366,6 +399,12 @@ fn load_settings() -> SettingsFile {
     settings
 }
 
+/// Snapshot of the latest usage data for the statistics panel.
+pub(crate) fn current_app_usage() -> Option<AppUsageData> {
+    let state = lock_state();
+    state.as_ref().and_then(|s| s.data.clone())
+}
+
 fn save_settings(settings: &SettingsFile) {
     let path = settings_path();
     if let Some(parent) = path.parent() {
@@ -391,6 +430,7 @@ fn save_state_settings() {
             show_claude_code: s.show_claude_code,
             show_codex: s.show_codex,
             show_antigravity: s.show_antigravity,
+            alert_threshold: s.alert_threshold,
         });
     }
 }
@@ -1320,6 +1360,8 @@ pub fn run() {
                 last_poll_ok: false,
                 update_status: UpdateStatus::Idle,
                 last_update_check_unix: settings.last_update_check_unix,
+                alert_threshold: settings.alert_threshold,
+                alert_fired: false,
                 taskbar_index: settings.taskbar_index,
                 tray_offset: settings.tray_offset,
                 dragging: false,
@@ -1767,6 +1809,7 @@ fn do_poll(send_hwnd: SendHwnd) {
 
     match poller::poll(show_claude_code, show_codex, show_antigravity) {
         Ok(data) => {
+            let mut alert: Option<(String, String)> = None;
             let mut state = lock_state();
             if let Some(s) = state.as_mut() {
                 if let Some(claude_code) = data.claude_code.as_ref() {
@@ -1801,6 +1844,24 @@ fn do_poll(send_hwnd: SendHwnd) {
                 s.last_poll_ok = true;
                 refresh_usage_texts(s);
 
+                // Fire a balloon alert when Claude's 5h usage crosses the
+                // configured threshold. Re-arm once it drops back below it
+                // (which happens naturally after a window reset).
+                if s.show_claude_code && s.alert_threshold > 0.0 {
+                    if s.session_percent >= s.alert_threshold {
+                        if !s.alert_fired {
+                            s.alert_fired = true;
+                            let strings = s.language.strings();
+                            let body = strings
+                                .alert_body
+                                .replace("{percent}", &format!("{:.0}", s.session_percent));
+                            alert = Some((strings.alert_title.to_string(), body));
+                        }
+                    } else {
+                        s.alert_fired = false;
+                    }
+                }
+
                 // Recovered from errors — restore normal poll interval
                 if s.retry_count > 0 {
                     s.retry_count = 0;
@@ -1813,6 +1874,10 @@ fn do_poll(send_hwnd: SendHwnd) {
                 s.auth_error_paused_polling = false;
                 s.auth_watch_mode = poller::CredentialWatchMode::ActiveSource;
                 s.auth_watch_snapshot.clear();
+            }
+
+            if let Some((title, body)) = alert {
+                tray_icon::notify_balloon(hwnd, tray_icon::TrayIconKind::Claude, &title, &body);
             }
 
             unsafe {
@@ -2594,6 +2659,26 @@ unsafe extern "system" fn wnd_proc(
                     // Reset the poll timer with the new interval
                     SetTimer(hwnd, TIMER_POLL, new_interval, None);
                 }
+                IDM_ALERT_OFF | IDM_ALERT_50 | IDM_ALERT_80 | IDM_ALERT_90 | IDM_ALERT_95 => {
+                    let new_threshold = ALERT_THRESHOLDS
+                        .iter()
+                        .find(|(item_id, _)| *item_id == id)
+                        .map(|(_, pct)| *pct)
+                        .unwrap_or(0.0);
+                    {
+                        let mut state = lock_state();
+                        if let Some(s) = state.as_mut() {
+                            s.alert_threshold = new_threshold;
+                            // Re-arm so a lowered threshold can alert immediately
+                            // on the next poll.
+                            s.alert_fired = false;
+                        }
+                    }
+                    save_state_settings();
+                }
+                IDM_SHOW_PANEL => {
+                    crate::panel::show();
+                }
                 IDM_MODEL_CLAUDE_CODE | IDM_MODEL_CODEX | IDM_MODEL_ANTIGRAVITY => {
                     {
                         let mut state = lock_state();
@@ -2715,6 +2800,7 @@ fn show_context_menu(hwnd: HWND) {
             show_claude_code,
             show_codex,
             show_antigravity,
+            alert_threshold,
         ) = {
             let state = lock_state();
             match state.as_ref() {
@@ -2729,6 +2815,7 @@ fn show_context_menu(hwnd: HWND) {
                     s.show_claude_code,
                     s.show_codex,
                     s.show_antigravity,
+                    s.alert_threshold,
                 ),
                 None => (
                     POLL_15_MIN,
@@ -2741,6 +2828,7 @@ fn show_context_menu(hwnd: HWND) {
                     true,
                     false,
                     false,
+                    default_alert_threshold(),
                 ),
             }
         };
@@ -2833,6 +2921,44 @@ fn show_context_menu(hwnd: HWND) {
             MF_POPUP,
             models_menu.0 as usize,
             PCWSTR::from_raw(models_label.as_ptr()),
+        );
+
+        // Usage Alerts submenu
+        let alerts_menu = CreatePopupMenu().unwrap();
+        for (id, pct) in ALERT_THRESHOLDS {
+            let label = if id == IDM_ALERT_OFF {
+                strings.alert_off.to_string()
+            } else {
+                format!("{:.0}%", pct)
+            };
+            let label_str = native_interop::wide_str(label.as_str());
+            let flags = if (pct - alert_threshold).abs() < f64::EPSILON {
+                MF_CHECKED
+            } else {
+                MENU_ITEM_FLAGS(0)
+            };
+            let _ = AppendMenuW(
+                alerts_menu,
+                flags,
+                id as usize,
+                PCWSTR::from_raw(label_str.as_ptr()),
+            );
+        }
+        let alerts_label = native_interop::wide_str(strings.alerts);
+        let _ = AppendMenuW(
+            menu,
+            MF_POPUP,
+            alerts_menu.0 as usize,
+            PCWSTR::from_raw(alerts_label.as_ptr()),
+        );
+
+        // Statistics dashboard
+        let stats_label = native_interop::wide_str("Statistics");
+        let _ = AppendMenuW(
+            menu,
+            MENU_ITEM_FLAGS(0),
+            IDM_SHOW_PANEL as usize,
+            PCWSTR::from_raw(stats_label.as_ptr()),
         );
 
         // Settings submenu
