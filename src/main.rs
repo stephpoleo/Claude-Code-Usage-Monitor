@@ -4,10 +4,13 @@ mod diagnose;
 mod localization;
 mod models;
 mod native_interop;
+mod panel;
 mod poller;
+mod pricing;
 mod theme;
 mod tray_icon;
 mod updater;
+mod usage_log;
 mod window;
 
 fn main() {

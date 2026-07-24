@@ -46,5 +46,9 @@ pub(super) const STRINGS: Strings = Strings {
     antigravity_token_expired_body: "請開啟 Antigravity 並重新登入。完成後，請重新整理或重新啟動此應用程式。",
     codex_window_title: "Codex 使用量監控",
     antigravity_window_title: "Antigravity 使用量監控",
+    alerts: "使用量提醒",
+    alert_off: "關閉",
+    alert_title: "Claude 使用量提醒",
+    alert_body: "Claude Code 使用量已達 5 小時上限的 {percent}%。",
     second_suffix: "秒",
 };

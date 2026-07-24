@@ -46,5 +46,9 @@ pub(super) const STRINGS: Strings = Strings {
     antigravity_token_expired_body: "Open Antigravity en meld je opnieuw aan. Ververs of herstart de app daarna.",
     codex_window_title: "Codex-gebruiksmonitor",
     antigravity_window_title: "Antigravity-gebruiksmonitor",
+    alerts: "Gebruiksmeldingen",
+    alert_off: "Uit",
+    alert_title: "Claude-gebruiksmelding",
+    alert_body: "Het Claude Code-gebruik heeft {percent}% van je 5-uurslimiet bereikt.",
     second_suffix: "s",
 };
